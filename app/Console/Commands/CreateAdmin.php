@@ -37,7 +37,7 @@ class CreateAdmin extends Command
             'password_confirmation' => $confirmation,
         ], [
             'name' => ['required', 'string', 'max:255'],
-            'username' => ['required', 'string', 'max:50', 'alpha_dash', Rule::unique(User::class)],
+            'username' => ['required', 'string', 'max:50', 'regex:'.User::USERNAME_PATTERN, Rule::unique(User::class)],
             'email' => ['nullable', 'email', 'max:255', Rule::unique(User::class)],
             'password' => ['required', 'confirmed', Password::defaults()],
         ]);

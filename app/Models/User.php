@@ -7,9 +7,12 @@ use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * @property int $id
@@ -32,6 +35,12 @@ class User extends Authenticatable
     use HasFactory, Notifiable;
 
     /**
+     * Allowed usernames (stored lowercase): letters, numbers, dots, dashes
+     * and underscores, e.g. "jdelacruz" or "juan.delacruz".
+     */
+    public const USERNAME_PATTERN = '/^[a-z0-9._-]+$/';
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>
@@ -49,5 +58,33 @@ class User extends Authenticatable
     public function isAdmin(): bool
     {
         return $this->role === UserRole::Admin;
+    }
+
+    /**
+     * Locations this editor is assigned to. Administrators manage every
+     * location and have no assignments.
+     *
+     * @return BelongsToMany<Location, $this>
+     */
+    public function locations(): BelongsToMany
+    {
+        return $this->belongsToMany(Location::class)->withTimestamps();
+    }
+
+    /**
+     * Sign this user out everywhere: stored sessions and "remember me"
+     * cookies. Used after an administrator resets the password or
+     * deactivates the account.
+     */
+    public function invalidateSessions(): void
+    {
+        $this->forceFill(['remember_token' => Str::random(60)])->saveQuietly();
+
+        if (config('session.driver') === 'database') {
+            DB::connection(config('session.connection'))
+                ->table(config('session.table', 'sessions'))
+                ->where('user_id', $this->getKey())
+                ->delete();
+        }
     }
 }

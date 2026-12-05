@@ -16,4 +16,18 @@ export type User = {
 
 export type Auth = {
     user: User;
+    can: {
+        manageSystem: boolean;
+    };
+};
+
+export type LocationOption = {
+    id: number;
+    name: string;
+    is_active: boolean;
+};
+
+export type RoleOption = {
+    value: UserRole;
+    label: string;
 };

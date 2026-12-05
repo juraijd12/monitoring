@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Enums\UserRole;
+use App\Models\Location;
 use App\Models\User;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
@@ -37,7 +38,7 @@ class DatabaseSeeder extends Seeder
         );
 
         // Local development login: username "editor", password "password".
-        User::query()->updateOrCreate(
+        $editor = User::query()->updateOrCreate(
             ['username' => 'editor'],
             [
                 'name' => 'Development Editor',
@@ -46,6 +47,15 @@ class DatabaseSeeder extends Seeder
                 'is_active' => true,
                 'password' => 'password',
             ],
+        );
+
+        // Example locations from the project brief.
+        foreach (['Dansullan', 'Warehouse', 'Project Site 1', 'Project Site 2'] as $index => $name) {
+            Location::query()->firstOrCreate(['name' => $name], ['sort_order' => ($index + 1) * 10]);
+        }
+
+        $editor->locations()->syncWithoutDetaching(
+            Location::query()->where('name', 'Dansullan')->pluck('id'),
         );
     }
 }
