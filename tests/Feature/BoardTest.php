@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Board;
+use App\Models\Category;
 use App\Models\Location;
 use App\Models\User;
 use App\Support\BoardContent;
@@ -15,7 +16,7 @@ class BoardTest extends TestCase
     use RefreshDatabase;
 
     /**
-     * @return array{title: string, columns: list<string>, rows: list<list<string>>, notice: string}
+     * @return array{title: string, columns: list<string>, rows: list<list<string>>, marks: list<list<int|null>>, notice: string}
      */
     private function content(string $title = 'Trucks'): array
     {
@@ -23,6 +24,7 @@ class BoardTest extends TestCase
             'title' => $title,
             'columns' => ['Day', 'Truck 12'],
             'rows' => [['Monday', 'Cement to Site 1'], ['Tuesday', '']],
+            'marks' => [[null, null], [null, null]],
             'notice' => 'Safety meeting Friday',
         ];
     }
@@ -114,7 +116,7 @@ class BoardTest extends TestCase
         ]])->assertSessionHasNoErrors();
 
         $this->assertEquals(
-            ['title' => '', 'columns' => ['', 'B'], 'rows' => [['', '']], 'notice' => ''],
+            ['title' => '', 'columns' => ['', 'B'], 'rows' => [['', '']], 'marks' => [[null, null]], 'notice' => ''],
             Board::query()->sole()->draft,
         );
     }
@@ -207,6 +209,41 @@ class BoardTest extends TestCase
         }
 
         $this->assertDatabaseCount('boards', 0);
+    }
+
+    public function test_cell_colors_keep_known_categories_and_drop_unknown_ones(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $location = Location::factory()->create();
+        $category = Category::factory()->create();
+
+        $this->actingAs($admin)->put(route('boards.update', $location), ['content' => [
+            ...$this->content(),
+            'marks' => [[null, $category->id], [999999, null]],
+        ]])->assertSessionHasNoErrors();
+
+        $this->assertSame([[null, $category->id], [null, null]], Board::query()->sole()->draft['marks']);
+    }
+
+    public function test_cell_colors_must_match_the_table_shape(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $location = Location::factory()->create();
+
+        $this->actingAs($admin)
+            ->put(route('boards.update', $location), ['content' => [...$this->content(), 'marks' => [[null, null]]]])
+            ->assertSessionHasErrors('content.marks');
+
+        $this->actingAs($admin)
+            ->put(route('boards.update', $location), ['content' => [...$this->content(), 'marks' => [[null], [null, 'red']]]])
+            ->assertSessionHasErrors(['content.marks.0', 'content.marks.1.1']);
+    }
+
+    public function test_boards_saved_before_cell_colors_existed_still_load(): void
+    {
+        $old = ['title' => 'Old', 'columns' => ['A', 'B'], 'rows' => [['1', '2']], 'notice' => ''];
+
+        $this->assertSame([[null, null]], BoardContent::normalize($old)['marks']);
     }
 
     public function test_deleting_a_location_removes_its_board(): void

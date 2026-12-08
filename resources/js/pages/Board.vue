@@ -2,25 +2,31 @@
 import { Head, router, useForm } from '@inertiajs/vue3';
 import {
     ArrowLeftRight,
-    Columns3,
-    Rows3,
+    Eraser,
     Save,
     Send,
     Trash2,
+    Undo2,
     X,
 } from '@lucide/vue';
-import { computed, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import BoardScreen from '@/components/board/BoardScreen.vue';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
+import { tint } from '@/lib/board';
 import { dashboard } from '@/routes';
 import {
     destroy as destroyTemplate,
     store as storeTemplate,
 } from '@/routes/admin/templates';
-import { publish, update } from '@/routes/boards';
+import { publish, restore, update } from '@/routes/boards';
 import { MAX_COLUMNS, MAX_ROWS } from '@/types/board';
-import type { BoardContent, BoardTemplate } from '@/types/board';
+import type {
+    BoardCategory,
+    BoardContent,
+    BoardTemplate,
+    CellRef,
+} from '@/types/board';
 
 type Option = { id: number; name: string };
 
@@ -31,7 +37,14 @@ const props = defineProps<{
         draft: BoardContent;
         published: BoardContent | null;
         published_at: string | null;
+        published_by: string | null;
+        previous: {
+            published_at: string | null;
+            published_by: string | null;
+        } | null;
     } | null;
+    categories: BoardCategory[];
+    timezone: string;
     templates: BoardTemplate[];
     canManageTemplates: boolean;
 }>();
@@ -47,9 +60,18 @@ const clone = (content: BoardContent): BoardContent =>
 const same = (a: BoardContent | null, b: BoardContent | null): boolean =>
     JSON.stringify(a) === JSON.stringify(b);
 
-const blank: BoardContent = { title: '', columns: [], rows: [], notice: '' };
+const blank: BoardContent = {
+    title: '',
+    columns: [],
+    rows: [],
+    marks: [],
+    notice: '',
+};
 
 const form = useForm({ content: clone(props.board?.draft ?? blank) });
+
+/** The cell the toolbar acts on (row -1 = header). */
+const selected = ref<CellRef | null>(null);
 
 // Another location's board (or a changed draft) arrived: start from it.
 // Reloads that leave the draft alone (e.g. saving a template) keep your edits.
@@ -58,8 +80,27 @@ watch(
     () => {
         form.content = clone(props.board?.draft ?? blank);
         form.clearErrors();
+        selected.value = null;
     },
 );
+
+/* ---------- Status, save, publish, undo ---------- */
+
+function when(iso: string | null): string {
+    return iso
+        ? new Date(iso).toLocaleString('en-US', {
+              timeZone: props.timezone,
+              month: 'short',
+              day: 'numeric',
+              hour: 'numeric',
+              minute: '2-digit',
+          })
+        : '';
+}
+
+function byline(iso: string | null, who: string | null): string {
+    return who ? `by ${who}, ${when(iso)}` : when(iso);
+}
 
 const status = computed(() => {
     if (!props.board) {
@@ -108,11 +149,26 @@ function publishToScreen(): void {
     }
 }
 
+function undoPublish(): void {
+    const previous = props.board?.previous;
+
+    if (
+        previous &&
+        confirm(
+            `Put back the version published ${byline(previous.published_at, previous.published_by)}? ` +
+                'It replaces what is on screen and your draft.',
+        )
+    ) {
+        router.post(restore(props.location!.id), {}, { preserveScroll: true });
+    }
+}
+
 /* ---------- Templates ---------- */
 
 function useTemplate(template: BoardTemplate): void {
     if (confirm(`Replace the board with the "${template.name}" template?`)) {
         form.content = clone(template.content);
+        selected.value = null;
     }
 }
 
@@ -141,53 +197,110 @@ function deleteTemplate(template: BoardTemplate): void {
     }
 }
 
-/* ---------- Layout ---------- */
+/* ---------- Layout: rows and columns at the selected cell ---------- */
 
 const c = computed(() => form.content);
+const bodyRow = computed(() =>
+    selected.value && selected.value.row >= 0 ? selected.value.row : null,
+);
 
-function addRow(): void {
-    c.value.rows.push(c.value.columns.map(() => ''));
-}
+function insertRow(at: number): void {
+    c.value.rows.splice(
+        at,
+        0,
+        c.value.columns.map(() => ''),
+    );
+    c.value.marks.splice(
+        at,
+        0,
+        c.value.columns.map(() => null),
+    );
 
-function removeRow(): void {
-    if (rowHasText(c.value.rows.length - 1)) {
-        if (!confirm('The last row has text. Remove it?')) {
-            return;
-        }
+    if (selected.value && selected.value.row >= at) {
+        selected.value = { ...selected.value, row: selected.value.row + 1 };
     }
-
-    c.value.rows.pop();
 }
 
-function addColumn(): void {
-    c.value.columns.push('');
-    c.value.rows.forEach((row) => row.push(''));
-}
-
-function removeColumn(): void {
-    const last = c.value.columns.length - 1;
-    const hasText =
-        c.value.columns[last] !== '' || c.value.rows.some((r) => r[last]);
-
-    if (hasText && !confirm('The last column has text. Remove it?')) {
+function deleteRow(at: number): void {
+    if (
+        c.value.rows[at]?.some((cell) => cell !== '') &&
+        !confirm('This row has text. Delete it?')
+    ) {
         return;
     }
 
-    c.value.columns.pop();
-    c.value.rows.forEach((row) => row.pop());
+    c.value.rows.splice(at, 1);
+    c.value.marks.splice(at, 1);
+    selected.value = null;
+}
+
+function insertColumn(at: number): void {
+    c.value.columns.splice(at, 0, '');
+    c.value.rows.forEach((row) => row.splice(at, 0, ''));
+    c.value.marks.forEach((row) => row.splice(at, 0, null));
+
+    if (selected.value && selected.value.col >= at) {
+        selected.value = { ...selected.value, col: selected.value.col + 1 };
+    }
+}
+
+function deleteColumn(at: number): void {
+    const hasText =
+        c.value.columns[at] !== '' || c.value.rows.some((row) => row[at]);
+
+    if (hasText && !confirm('This column has text. Delete it?')) {
+        return;
+    }
+
+    c.value.columns.splice(at, 1);
+    c.value.rows.forEach((row) => row.splice(at, 1));
+    c.value.marks.forEach((row) => row.splice(at, 1));
+    selected.value = null;
 }
 
 /** Rows become columns and columns become rows (header row included). */
 function swap(): void {
-    const grid = [c.value.columns, ...c.value.rows];
-    const turned = c.value.columns.map((_, col) => grid.map((r) => r[col]));
+    const transpose = <T>(grid: T[][]): T[][] =>
+        (grid[0] ?? []).map((_, col) => grid.map((row) => row[col]!));
 
-    c.value.columns = turned[0] ?? [];
-    c.value.rows = turned.slice(1);
+    const text = transpose([c.value.columns, ...c.value.rows]);
+    const marks = transpose([
+        c.value.columns.map(() => null),
+        ...c.value.marks,
+    ]);
+
+    c.value.columns = text[0] ?? [];
+    c.value.rows = text.slice(1);
+    c.value.marks = marks.slice(1);
+    selected.value = null;
 }
 
-function rowHasText(index: number): boolean {
-    return (c.value.rows[index] ?? []).some((cell) => cell !== '');
+/** Empties every cell and color, keeping the layout, headers and labels. */
+function clearForNewWeek(): void {
+    if (
+        confirm(
+            'Empty all cells for a new week? Headers, row labels, title and notice stay.',
+        )
+    ) {
+        c.value.rows = c.value.rows.map((row) =>
+            row.map((cell, col) => (col === 0 ? cell : '')),
+        );
+        c.value.marks = c.value.marks.map((row) => row.map(() => null));
+    }
+}
+
+/* ---------- Cell colors ---------- */
+
+const activeCategories = computed(() =>
+    props.categories.filter((cat) => cat.is_active),
+);
+
+function colorCell(categoryId: number | null): void {
+    if (bodyRow.value === null || !selected.value) {
+        return;
+    }
+
+    c.value.marks[bodyRow.value]![selected.value.col] = categoryId;
 }
 </script>
 
@@ -204,7 +317,7 @@ function rowHasText(index: number): boolean {
         </p>
 
         <template v-else>
-            <!-- Screen + save/publish -->
+            <!-- Screen, status, save/publish/undo -->
             <div class="flex flex-wrap items-center gap-2">
                 <select
                     :value="location.id"
@@ -221,14 +334,28 @@ function rowHasText(index: number): boolean {
                     </option>
                 </select>
 
-                <span
-                    v-if="status"
-                    class="text-sm font-medium"
-                    :class="status.tone"
-                    >{{ status.text }}</span
-                >
+                <div v-if="status" class="text-sm leading-tight">
+                    <div class="font-medium" :class="status.tone">
+                        {{ status.text }}
+                    </div>
+                    <div
+                        v-if="board.published_at"
+                        class="text-xs text-muted-foreground"
+                    >
+                        Published
+                        {{ byline(board.published_at, board.published_by) }}
+                    </div>
+                </div>
 
-                <div class="ml-auto flex gap-2">
+                <div class="ml-auto flex flex-wrap gap-2">
+                    <Button
+                        v-if="board.previous"
+                        variant="ghost"
+                        :disabled="form.processing"
+                        @click="undoPublish"
+                    >
+                        <Undo2 /> Undo publish
+                    </Button>
                     <Button
                         variant="outline"
                         :disabled="form.processing"
@@ -281,53 +408,135 @@ function rowHasText(index: number): boolean {
                 </Button>
             </div>
 
-            <!-- Layout tools -->
-            <div class="flex flex-wrap items-center gap-1.5">
-                <template v-if="form.content.columns.length > 0">
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        :disabled="form.content.rows.length >= MAX_ROWS"
-                        @click="addRow"
-                    >
-                        <Rows3 /> + Row
-                    </Button>
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        :disabled="form.content.rows.length === 0"
-                        @click="removeRow"
-                    >
-                        − Row
-                    </Button>
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        :disabled="form.content.columns.length >= MAX_COLUMNS"
-                        @click="addColumn"
-                    >
-                        <Columns3 /> + Column
-                    </Button>
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        :disabled="form.content.columns.length <= 1"
-                        @click="removeColumn"
-                    >
-                        − Column
-                    </Button>
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        :disabled="form.content.rows.length + 1 > MAX_COLUMNS"
-                        @click="swap"
-                    >
-                        <ArrowLeftRight /> Swap rows / columns
-                    </Button>
-                </template>
-                <Button v-else variant="outline" size="sm" @click="addColumn">
-                    <Columns3 /> Add a table
+            <!-- Layout tools, acting on the selected cell -->
+            <div
+                v-if="form.content.columns.length > 0"
+                class="flex flex-wrap items-center gap-1.5"
+            >
+                <Button
+                    variant="outline"
+                    size="sm"
+                    :disabled="
+                        bodyRow === null || form.content.rows.length >= MAX_ROWS
+                    "
+                    @click="insertRow(bodyRow!)"
+                >
+                    + Row above
                 </Button>
+                <Button
+                    variant="outline"
+                    size="sm"
+                    :disabled="form.content.rows.length >= MAX_ROWS"
+                    @click="
+                        insertRow(
+                            bodyRow === null
+                                ? form.content.rows.length
+                                : bodyRow + 1,
+                        )
+                    "
+                >
+                    + Row below
+                </Button>
+                <Button
+                    variant="outline"
+                    size="sm"
+                    :disabled="bodyRow === null"
+                    @click="deleteRow(bodyRow!)"
+                >
+                    Delete row
+                </Button>
+                <span class="mx-1 h-5 border-l" />
+                <Button
+                    variant="outline"
+                    size="sm"
+                    :disabled="
+                        !selected || form.content.columns.length >= MAX_COLUMNS
+                    "
+                    @click="insertColumn(selected!.col)"
+                >
+                    + Column left
+                </Button>
+                <Button
+                    variant="outline"
+                    size="sm"
+                    :disabled="form.content.columns.length >= MAX_COLUMNS"
+                    @click="
+                        insertColumn(
+                            selected
+                                ? selected.col + 1
+                                : form.content.columns.length,
+                        )
+                    "
+                >
+                    + Column right
+                </Button>
+                <Button
+                    variant="outline"
+                    size="sm"
+                    :disabled="!selected || form.content.columns.length <= 1"
+                    @click="deleteColumn(selected!.col)"
+                >
+                    Delete column
+                </Button>
+                <span class="mx-1 h-5 border-l" />
+                <Button
+                    variant="outline"
+                    size="sm"
+                    :disabled="form.content.rows.length + 1 > MAX_COLUMNS"
+                    @click="swap"
+                >
+                    <ArrowLeftRight /> Swap rows / columns
+                </Button>
+                <Button variant="outline" size="sm" @click="clearForNewWeek">
+                    <Eraser /> Clear for new week
+                </Button>
+            </div>
+            <div v-else class="flex flex-wrap items-center gap-1.5">
+                <Button variant="outline" size="sm" @click="insertColumn(0)">
+                    + Add a table
+                </Button>
+            </div>
+
+            <!-- Cell colors -->
+            <div
+                v-if="form.content.columns.length > 0"
+                class="flex flex-wrap items-center gap-1.5 text-sm"
+            >
+                <span class="mr-1 text-muted-foreground">Cell color:</span>
+                <template v-if="bodyRow !== null">
+                    <button
+                        type="button"
+                        class="rounded-md border px-2.5 py-1 hover:bg-accent"
+                        @click="colorCell(null)"
+                    >
+                        None
+                    </button>
+                    <button
+                        v-for="cat in activeCategories"
+                        :key="cat.id"
+                        type="button"
+                        class="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 hover:bg-accent"
+                        :style="{ background: tint(cat.color, 0.25) }"
+                        @click="colorCell(cat.id)"
+                    >
+                        <span
+                            class="size-3 rounded-sm"
+                            :style="{ background: cat.color }"
+                        />
+                        {{ cat.name }}
+                    </button>
+                    <span
+                        v-if="activeCategories.length === 0"
+                        class="text-muted-foreground"
+                    >
+                        No colors yet. An administrator can add them on the
+                        Categories page.
+                    </span>
+                </template>
+                <span v-else class="text-muted-foreground">
+                    Click a cell first. Rows and columns are also added next to
+                    the cell you click.
+                </span>
                 <Button
                     variant="ghost"
                     size="sm"
@@ -344,18 +553,29 @@ function rowHasText(index: number): boolean {
 
             <!-- What you type here is exactly what the TV shows. -->
             <div class="overflow-hidden rounded-lg border-4 border-neutral-800">
-                <BoardScreen v-model="form.content" editable />
+                <BoardScreen
+                    v-model="form.content"
+                    :categories="categories"
+                    :timezone="timezone"
+                    :selected="selected"
+                    editable
+                    @select="selected = $event"
+                />
             </div>
 
             <div v-if="board.published" class="mt-2 max-w-sm">
                 <p class="mb-1 text-xs text-muted-foreground">
                     On screen now (published
-                    {{ new Date(board.published_at!).toLocaleString() }})
+                    {{ byline(board.published_at, board.published_by) }})
                 </p>
                 <div
                     class="pointer-events-none overflow-hidden rounded border-2 border-neutral-800"
                 >
-                    <BoardScreen :model-value="board.published" />
+                    <BoardScreen
+                        :model-value="board.published"
+                        :categories="categories"
+                        :timezone="timezone"
+                    />
                 </div>
             </div>
         </template>

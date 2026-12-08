@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Category;
 use App\Models\Location;
 use App\Support\BoardContent;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -27,16 +28,27 @@ class BoardRequest extends FormRequest
      */
     public function rules(): array
     {
-        $columns = $this->input('content.columns');
-
-        return BoardContent::rules('content', is_array($columns) ? count($columns) : 0);
+        return BoardContent::rulesFor('content', $this->input('content'));
     }
 
     /**
+     * The validated board, with marks limited to existing categories.
+     *
      * @return Content
      */
     public function content(): array
     {
-        return BoardContent::normalize((array) $this->validated('content'));
+        return self::clean((array) $this->validated('content'));
+    }
+
+    /**
+     * @param  array<mixed>  $content
+     * @return Content
+     */
+    public static function clean(array $content): array
+    {
+        $categoryIds = array_values(array_map('intval', Category::query()->pluck('id')->all()));
+
+        return BoardContent::normalize($content, $categoryIds);
     }
 }

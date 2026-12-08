@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Display;
 
 use App\Http\Controllers\Controller;
 use App\Models\Board;
+use App\Models\Category;
 use App\Models\Location;
 use App\Support\BoardContent;
 use Illuminate\Http\RedirectResponse;
@@ -45,12 +46,15 @@ class DisplayController extends Controller
         }
 
         $board = Board::query()->where('location_id', $location->id)->first(['published', 'published_at']);
+        $content = $board?->published === null ? null : BoardContent::normalize($board->published);
 
         return response()
             ->view('display.board', [
                 'location' => $location,
-                'content' => $board?->published === null ? null : BoardContent::normalize($board->published),
+                'content' => $content,
+                'colors' => $this->colorsFor($content),
                 'version' => $this->versionOf($board),
+                'now' => now(),
                 'css' => (string) file_get_contents(resource_path('css/board-screen.css')),
             ])
             ->withHeaders(self::NO_CACHE)
@@ -115,6 +119,30 @@ class DisplayController extends Controller
             httpOnly: true,
             sameSite: 'lax',
         );
+    }
+
+    /**
+     * The categories marked on the board, in their display order, with the
+     * cell tint precomputed (old TV browsers get plain rgba()).
+     *
+     * @param  array{marks: list<list<int|null>>}|null  $content
+     * @return array<int, array{name: string, color: string, tint: string}>
+     */
+    private function colorsFor(?array $content): array
+    {
+        $ids = array_unique(array_filter(array_merge([], ...($content['marks'] ?? []))));
+
+        if ($ids === []) {
+            return [];
+        }
+
+        return Category::query()->ordered()->whereKey($ids)->get(['id', 'name', 'color'])
+            ->mapWithKeys(fn (Category $category) => [$category->id => [
+                'name' => $category->name,
+                'color' => $category->color,
+                'tint' => vsprintf('rgba(%d, %d, %d, 0.45)', sscanf($category->color, '#%02x%02x%02x') ?? [0, 0, 0]),
+            ]])
+            ->all();
     }
 
     private function versionOf(?Board $board): string

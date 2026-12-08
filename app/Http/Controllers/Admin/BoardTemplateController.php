@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\BoardRequest;
 use App\Models\BoardTemplate;
 use App\Support\BoardContent;
 use Illuminate\Http\RedirectResponse;
@@ -19,16 +20,14 @@ class BoardTemplateController extends Controller
     {
         $request->merge(['name' => trim($request->string('name')->toString())]);
 
-        $columns = $request->input('content.columns');
-
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:100', 'unique:board_templates,name'],
-            ...BoardContent::rules('content', is_array($columns) ? count($columns) : 0),
+            ...BoardContent::rulesFor('content', $request->input('content')),
         ]);
 
         BoardTemplate::query()->create([
             'name' => $validated['name'],
-            'content' => BoardContent::normalize((array) $validated['content']),
+            'content' => BoardRequest::clean((array) $validated['content']),
         ]);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Template saved.')]);

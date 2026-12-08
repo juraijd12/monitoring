@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\Display\DisplayController;
 use App\Models\Board;
+use App\Models\Category;
 use App\Models\Location;
 use App\Models\User;
 use App\Support\BoardContent;
@@ -36,14 +37,10 @@ class DisplayTest extends TestCase
      */
     private function publish(Location $location, array $overrides = []): Board
     {
-        $content = [...BoardContent::default(), ...$overrides];
+        $board = Board::forLocation($location);
+        $board->publish([...BoardContent::default(), ...$overrides], User::factory()->create());
 
-        return Board::query()->create([
-            'location_id' => $location->id,
-            'draft' => $content,
-            'published' => $content,
-            'published_at' => now(),
-        ]);
+        return $board;
     }
 
     public function test_an_unpaired_tv_sees_the_pin_screen(): void
@@ -150,6 +147,29 @@ class DisplayTest extends TestCase
         $this->withCookie(DisplayController::COOKIE, 'not json')
             ->get(route('display.version'))
             ->assertUnauthorized();
+    }
+
+    public function test_every_screen_shows_the_company_logo_name_and_clock(): void
+    {
+        $location = $this->locationWithPin();
+
+        $this->asTv($location)
+            ->get(route('display.show'))
+            ->assertSee('brand/aiyu-logo.png')
+            ->assertSee('AIYU<span>BUILDERS</span>', false)
+            ->assertSee('id="bs-time"', false);
+    }
+
+    public function test_colored_cells_and_their_legend_are_shown(): void
+    {
+        $location = $this->locationWithPin();
+        $category = Category::factory()->create(['name' => 'Delayed', 'color' => '#dc2626']);
+        $this->publish($location, ['marks' => [[null, $category->id, null, null, null], ...array_fill(0, 6, array_fill(0, 5, null))]]);
+
+        $this->asTv($location)
+            ->get(route('display.show'))
+            ->assertSee('background: rgba(220, 38, 38, 0.45)', false)
+            ->assertSee('Delayed');
     }
 
     public function test_admin_can_create_replace_and_remove_a_pin(): void

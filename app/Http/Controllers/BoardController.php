@@ -5,10 +5,13 @@ namespace App\Http\Controllers;
 use App\Http\Requests\BoardRequest;
 use App\Models\Board;
 use App\Models\BoardTemplate;
+use App\Models\Category;
 use App\Models\Location;
+use App\Models\User;
 use App\Support\BoardContent;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -34,6 +37,10 @@ class BoardController extends Controller
 
         $board = $location !== null ? Board::forLocation($location) : null;
 
+        if ($board?->exists) {
+            $board->load(['publisher:id,name', 'previousPublisher:id,name']);
+        }
+
         return Inertia::render('Board', [
             'locations' => $locations->map(fn (Location $l) => ['id' => $l->id, 'name' => $l->name]),
             'location' => $location?->only(['id', 'name']),
@@ -42,7 +49,15 @@ class BoardController extends Controller
                 'draft' => BoardContent::normalize($board->draft),
                 'published' => $board->published === null ? null : BoardContent::normalize($board->published),
                 'published_at' => $board->published_at?->toIso8601String(),
+                'published_by' => $board->publisher?->name,
+                'previous' => $board->previous_content === null ? null : [
+                    'published_at' => $board->previous_published_at?->toIso8601String(),
+                    'published_by' => $board->previousPublisher?->name,
+                ],
             ],
+            // Small table: the colors cells can be marked with, plus a legend.
+            'categories' => Category::query()->ordered()->get(['id', 'name', 'color', 'is_active']),
+            'timezone' => config('app.timezone'),
             'templates' => $this->templates(),
             'canManageTemplates' => $user->isAdmin(),
         ]);
@@ -59,17 +74,41 @@ class BoardController extends Controller
 
     public function publish(BoardRequest $request, Location $location): RedirectResponse
     {
-        $content = $request->content();
-
-        $this->board($location)->fill([
-            'draft' => $content,
-            'published' => $content,
-            'published_at' => now(),
-        ])->save();
+        $this->board($location)->publish($request->content(), $this->user($request));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Published to :location.', ['location' => $location->name])]);
 
         return back();
+    }
+
+    /**
+     * Undo the last publish: the version before it goes back on screen.
+     */
+    public function restore(Request $request, Location $location): RedirectResponse
+    {
+        Gate::authorize('manage-location', $location);
+
+        $board = Board::query()->where('location_id', $location->id)->whereNotNull('previous_content')->first();
+
+        if ($board === null) {
+            Inertia::flash('toast', ['type' => 'error', 'message' => __('There is no earlier version to go back to.')]);
+
+            return back();
+        }
+
+        $board->restorePrevious($this->user($request));
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('The previous version is back on :location.', ['location' => $location->name])]);
+
+        return back();
+    }
+
+    private function user(Request $request): User
+    {
+        $user = $request->user();
+        abort_if($user === null, 403);
+
+        return $user;
     }
 
     private function board(Location $location): Board

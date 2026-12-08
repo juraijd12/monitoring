@@ -21,6 +21,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('dashboard', [BoardController::class, 'show'])->name('dashboard');
     Route::put('boards/{location}', [BoardController::class, 'update'])->name('boards.update');
     Route::post('boards/{location}/publish', [BoardController::class, 'publish'])->name('boards.publish');
+    Route::post('boards/{location}/restore', [BoardController::class, 'restore'])->name('boards.restore');
 });
 
 /*
