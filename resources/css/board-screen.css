@@ -160,3 +160,50 @@
     font-weight: 600;
     white-space: pre-line;
 }
+
+/*
+ * Light theme: a white whiteboard. Chosen per location; overrides the
+ * dark colors above and nothing else, so both themes keep the same layout.
+ */
+.bs-screen.bs-light {
+    background: #ffffff;
+    color: #111827;
+}
+.bs-light .bs-brand {
+    border-right-color: #e5e7eb;
+}
+.bs-light .bs-company {
+    color: #1e3a8a;
+}
+.bs-light .bs-company span {
+    color: #ca8a04;
+}
+.bs-light .bs-date {
+    color: #6b7280;
+}
+.bs-light .bs-table th,
+.bs-light .bs-table td {
+    border-color: #d1d5db;
+}
+.bs-light .bs-table th {
+    background: #1e3a8a;
+    color: #ffffff;
+}
+.bs-light .bs-table td.bs-label {
+    color: #111827;
+}
+.bs-light .bs-table td.bs-today {
+    background: #eff6ff;
+}
+.bs-light .bs-table th.bs-today,
+.bs-light .bs-table td.bs-label.bs-today {
+    background: #facc15;
+    color: #111827;
+}
+.bs-light .bs-notice {
+    background: #fef3c7;
+    color: #78350f;
+}
+.bs-light .bs-legend {
+    color: #374151;
+}

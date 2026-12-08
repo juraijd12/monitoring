@@ -45,7 +45,7 @@ class LocationController extends Controller
     public function edit(Location $location): Response
     {
         return Inertia::render('admin/locations/Form', [
-            'location' => $location->only(['id', 'name', 'is_active', 'sort_order', 'display_pin']),
+            'location' => $location->only(['id', 'name', 'is_active', 'sort_order', 'display_pin', 'board_theme']),
             'displayUrl' => route('display.show'),
             'editors' => $location->users()
                 ->orderBy('name')

@@ -20,6 +20,7 @@ type LocationData = {
     is_active: boolean;
     sort_order: number;
     display_pin: string | null;
+    board_theme: string;
 };
 
 type EditorSummary = {
@@ -44,6 +45,7 @@ const form = useForm({
     name: props.location?.name ?? '',
     sort_order: props.location?.sort_order ?? 0,
     is_active: props.location?.is_active ?? true,
+    board_theme: props.location?.board_theme ?? 'light',
 });
 
 function submit(): void {
@@ -116,6 +118,41 @@ function turnOffTvs(): void {
                     assignments and records are kept.
                 </p>
                 <InputError :message="form.errors.is_active" />
+            </div>
+
+            <div class="grid gap-2">
+                <Label>Board look on TVs</Label>
+                <div class="flex gap-2">
+                    <label
+                        v-for="option in [
+                            { value: 'light', label: 'White board' },
+                            { value: 'dark', label: 'Dark board' },
+                        ]"
+                        :key="option.value"
+                        class="flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm has-checked:border-primary has-checked:bg-accent"
+                    >
+                        <input
+                            v-model="form.board_theme"
+                            type="radio"
+                            name="board_theme"
+                            :value="option.value"
+                        />
+                        <span
+                            class="size-4 rounded-sm border"
+                            :class="
+                                option.value === 'light'
+                                    ? 'bg-white'
+                                    : 'bg-neutral-900'
+                            "
+                        />
+                        {{ option.label }}
+                    </label>
+                </div>
+                <p class="text-sm text-muted-foreground">
+                    White suits most rooms. Dark glows less and suits dim rooms
+                    or TVs left on all day.
+                </p>
+                <InputError :message="form.errors.board_theme" />
             </div>
 
             <div class="flex items-center gap-3">

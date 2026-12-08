@@ -33,6 +33,7 @@ class LocationRequest extends FormRequest
             'name' => ['required', 'string', 'max:100', Rule::unique(Location::class)->ignore($location)],
             'sort_order' => ['required', 'integer', 'min:0', 'max:9999'],
             'is_active' => ['required', 'boolean'],
+            'board_theme' => ['sometimes', Rule::in(Location::THEMES)],
         ];
     }
 }

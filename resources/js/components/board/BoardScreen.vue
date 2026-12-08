@@ -13,6 +13,8 @@ import type { BoardCategory, BoardContent, CellRef } from '@/types/board';
 const props = defineProps<{
     categories: BoardCategory[];
     timezone: string;
+    /** 'light' (white whiteboard) or 'dark'; set per location. */
+    theme?: string;
     editable?: boolean;
     selected?: CellRef | null;
 }>();
@@ -66,7 +68,7 @@ function isSelected(row: number, col: number): boolean {
 <template>
     <!-- The frame is the size reference (cqw) for everything inside. -->
     <div class="frame">
-        <div class="bs-screen">
+        <div class="bs-screen" :class="{ 'bs-light': theme !== 'dark' }">
             <div class="bs-header">
                 <!-- Company branding is fixed on every screen. -->
                 <div class="bs-brand">
@@ -212,7 +214,8 @@ function isSelected(row: number, col: number): boolean {
     background: rgb(59 130 246 / 0.18);
 }
 .field::placeholder {
-    color: rgb(255 255 255 / 0.3);
+    color: currentColor;
+    opacity: 0.35;
 }
 .selected {
     outline: 0.2cqw solid #3b82f6;

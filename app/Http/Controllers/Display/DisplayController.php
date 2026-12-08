@@ -107,7 +107,7 @@ class DisplayController extends Controller
             ->active()
             ->whereKey($cookie['location'])
             ->where('display_pin', $cookie['pin'])
-            ->first(['id', 'name', 'display_pin']);
+            ->first(['id', 'name', 'display_pin', 'board_theme']);
     }
 
     private function pairingCookie(Location $location): SymfonyCookie

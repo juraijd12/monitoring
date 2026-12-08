@@ -32,7 +32,7 @@ type Option = { id: number; name: string };
 
 const props = defineProps<{
     locations: Option[];
-    location: Option | null;
+    location: (Option & { board_theme: string }) | null;
     board: {
         draft: BoardContent;
         published: BoardContent | null;
@@ -557,6 +557,7 @@ function colorCell(categoryId: number | null): void {
                     v-model="form.content"
                     :categories="categories"
                     :timezone="timezone"
+                    :theme="location.board_theme"
                     :selected="selected"
                     editable
                     @select="selected = $event"
@@ -575,6 +576,7 @@ function colorCell(categoryId: number | null): void {
                         :model-value="board.published"
                         :categories="categories"
                         :timezone="timezone"
+                        :theme="location.board_theme"
                     />
                 </div>
             </div>

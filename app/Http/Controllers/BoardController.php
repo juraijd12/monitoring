@@ -26,7 +26,7 @@ class BoardController extends Controller
         $user = $request->user();
         abort_if($user === null, 403);
 
-        $locations = $user->manageableLocations()->get(['id', 'name']);
+        $locations = $user->manageableLocations()->get(['id', 'name', 'board_theme']);
 
         $location = $request->filled('location')
             ? $locations->firstWhere('id', $request->integer('location'))
@@ -43,7 +43,7 @@ class BoardController extends Controller
 
         return Inertia::render('Board', [
             'locations' => $locations->map(fn (Location $l) => ['id' => $l->id, 'name' => $l->name]),
-            'location' => $location?->only(['id', 'name']),
+            'location' => $location?->only(['id', 'name', 'board_theme']),
             // MySQL reorders JSON keys; normalize so the page can compare drafts.
             'board' => $board === null ? null : [
                 'draft' => BoardContent::normalize($board->draft),

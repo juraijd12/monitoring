@@ -12,12 +12,12 @@
         The screen styles and markup match the editor preview (BoardScreen.vue).
     --}}
     <style>
-        html, body { margin: 0; height: 100%; background: #0b0f14; overflow: hidden; cursor: none; }
+        html, body { margin: 0; height: 100%; background: {{ $location->board_theme === 'dark' ? '#0b0f14' : '#ffffff' }}; overflow: hidden; cursor: none; }
         {!! $css !!}
     </style>
 </head>
 <body>
-    <div class="bs-screen">
+    <div @class(['bs-screen', 'bs-light' => $location->board_theme !== 'dark'])>
         <div class="bs-header">
             {{-- Company branding is fixed on every screen. --}}
             <div class="bs-brand">

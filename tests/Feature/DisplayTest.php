@@ -9,6 +9,7 @@ use App\Models\Location;
 use App\Models\User;
 use App\Support\BoardContent;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class DisplayTest extends TestCase
@@ -170,6 +171,45 @@ class DisplayTest extends TestCase
             ->get(route('display.show'))
             ->assertSee('background: rgba(220, 38, 38, 0.45)', false)
             ->assertSee('Delayed');
+    }
+
+    public function test_the_board_is_white_unless_the_location_chooses_dark(): void
+    {
+        $location = $this->locationWithPin();
+
+        $this->asTv($location)->get(route('display.show'))
+            ->assertSee('class="bs-screen bs-light"', false);
+
+        $location->update(['board_theme' => 'dark']);
+
+        $this->asTv($location)->get(route('display.show'))
+            ->assertSee('<div class="bs-screen">', false)
+            ->assertSee('background: #0b0f14; overflow', false);
+    }
+
+    public function test_admin_chooses_the_board_look_per_location(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $location = Location::factory()->create();
+        $this->assertSame('light', $location->refresh()->board_theme);
+
+        $payload = ['name' => $location->name, 'sort_order' => 0, 'is_active' => true];
+
+        $this->actingAs($admin)
+            ->put(route('admin.locations.update', $location), [...$payload, 'board_theme' => 'dark'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame('dark', $location->refresh()->board_theme);
+
+        $this->actingAs($admin)
+            ->put(route('admin.locations.update', $location), [...$payload, 'board_theme' => 'neon'])
+            ->assertSessionHasErrors('board_theme');
+        $this->assertSame('dark', $location->refresh()->board_theme);
+
+        $editor = User::factory()->create();
+        $editor->locations()->attach($location);
+        $this->actingAs($editor)
+            ->get(route('dashboard'))
+            ->assertInertia(fn (Assert $page) => $page->where('location.board_theme', 'dark'));
     }
 
     public function test_admin_can_create_replace_and_remove_a_pin(): void

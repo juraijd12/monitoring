@@ -19,12 +19,16 @@ use Illuminate\Support\Carbon;
  * @property bool $is_active
  * @property int $sort_order
  * @property string|null $display_pin
+ * @property string $board_theme one of Location::THEMES
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['name', 'is_active', 'sort_order'])]
+#[Fillable(['name', 'is_active', 'sort_order', 'board_theme'])]
 class Location extends Model
 {
+    /** Board looks: a white whiteboard (default) or a dark screen. */
+    public const THEMES = ['light', 'dark'];
+
     /** @use HasFactory<LocationFactory> */
     use HasFactory;
 
