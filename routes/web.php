@@ -5,8 +5,14 @@ use App\Http\Controllers\Admin\CategoryController;
 use App\Http\Controllers\Admin\LocationController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\BoardController;
+use App\Http\Controllers\Display\DisplayController;
 use App\Http\Controllers\Display\ProbeController;
+use App\Http\Middleware\EnsureUserIsActive;
+use App\Http\Middleware\HandleInertiaRequests;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
+use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 Route::redirect('/', '/dashboard')->name('home');
 
@@ -32,6 +38,8 @@ Route::middleware(['auth', 'can:manage-system'])
     ->name('admin.')
     ->group(function () {
         Route::resource('locations', LocationController::class)->except(['show']);
+        Route::post('locations/{location}/pin', [LocationController::class, 'regeneratePin'])->name('locations.pin.store');
+        Route::delete('locations/{location}/pin', [LocationController::class, 'removePin'])->name('locations.pin.destroy');
         Route::resource('users', UserController::class)->except(['show', 'destroy']);
         Route::resource('categories', CategoryController::class)->except(['show']);
         Route::resource('templates', BoardTemplateController::class)->only(['store', 'destroy']);
@@ -45,8 +53,20 @@ require __DIR__.'/settings.php';
 |--------------------------------------------------------------------------
 |
 | Read-only pages for televisions. Never place management routes here.
+| A TV pairs once with its location's PIN; a long-lived cookie remembers it.
+| The version check is polled by every TV, so it runs without a session.
 | The probe page only reports browser capabilities for hardware testing.
 |
 */
 
+Route::get('display', [DisplayController::class, 'show'])->name('display.show');
+// No CSRF check: a TV may sit on the PIN screen longer than a session lasts,
+// and pairing a browser to a read-only screen is harmless.
+Route::post('display', [DisplayController::class, 'pair'])
+    ->middleware('throttle:10,1')
+    ->withoutMiddleware(PreventRequestForgery::class)
+    ->name('display.pair');
+Route::get('display/version', [DisplayController::class, 'version'])
+    ->withoutMiddleware([StartSession::class, ShareErrorsFromSession::class, PreventRequestForgery::class, EnsureUserIsActive::class, HandleInertiaRequests::class])
+    ->name('display.version');
 Route::get('display/probe', ProbeController::class)->name('display.probe');

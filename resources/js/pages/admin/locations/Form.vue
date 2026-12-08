@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
@@ -9,12 +9,17 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { index, store, update } from '@/routes/admin/locations';
+import {
+    destroy as destroyPin,
+    store as storePin,
+} from '@/routes/admin/locations/pin';
 
 type LocationData = {
     id: number;
     name: string;
     is_active: boolean;
     sort_order: number;
+    display_pin: string | null;
 };
 
 type EditorSummary = {
@@ -26,6 +31,7 @@ type EditorSummary = {
 const props = defineProps<{
     location: LocationData | null;
     editors: EditorSummary[];
+    displayUrl?: string;
 }>();
 
 defineOptions({
@@ -42,6 +48,23 @@ const form = useForm({
 
 function submit(): void {
     form.submit(props.location ? update(props.location.id) : store());
+}
+
+function newPin(): void {
+    const location = props.location!;
+
+    if (
+        !location.display_pin ||
+        confirm('TVs using the current PIN will be disconnected. Continue?')
+    ) {
+        router.post(storePin(location.id), {}, { preserveScroll: true });
+    }
+}
+
+function turnOffTvs(): void {
+    if (confirm('Disconnect all TVs from this location?')) {
+        router.delete(destroyPin(props.location!.id), { preserveScroll: true });
+    }
 }
 </script>
 
@@ -105,6 +128,40 @@ function submit(): void {
                 </Button>
             </div>
         </form>
+
+        <section v-if="location" class="space-y-2">
+            <h3 class="text-sm font-medium">TV screens</h3>
+            <template v-if="location.display_pin">
+                <p class="font-mono text-3xl tracking-[0.3em]">
+                    {{ location.display_pin }}
+                </p>
+                <p class="text-sm text-muted-foreground">
+                    On the TV, open
+                    <span class="font-mono text-foreground">{{
+                        displayUrl
+                    }}</span>
+                    and enter this PIN once. The TV then shows this location's
+                    published board and updates itself.
+                </p>
+                <div class="flex gap-2">
+                    <Button variant="outline" size="sm" @click="newPin">
+                        New PIN
+                    </Button>
+                    <Button variant="ghost" size="sm" @click="turnOffTvs">
+                        Disconnect all TVs
+                    </Button>
+                </div>
+            </template>
+            <template v-else>
+                <p class="text-sm text-muted-foreground">
+                    TV access is off. Create a PIN to connect TVs to this
+                    location.
+                </p>
+                <Button variant="outline" size="sm" @click="newPin">
+                    Create TV PIN
+                </Button>
+            </template>
+        </section>
 
         <section v-if="location" class="space-y-2">
             <h3 class="text-sm font-medium">Assigned editors</h3>

@@ -32,6 +32,8 @@ class AdminAccessTest extends TestCase
             'locations edit' => ['GET', 'admin.locations.edit'],
             'locations update' => ['PUT', 'admin.locations.update'],
             'locations destroy' => ['DELETE', 'admin.locations.destroy'],
+            'location pin store' => ['POST', 'admin.locations.pin.store'],
+            'location pin destroy' => ['DELETE', 'admin.locations.pin.destroy'],
             'users index' => ['GET', 'admin.users.index'],
             'users create' => ['GET', 'admin.users.create'],
             'users store' => ['POST', 'admin.users.store'],
@@ -140,7 +142,7 @@ class AdminAccessTest extends TestCase
     private function urlFor(string $routeName, Location $location, Category $category, User $user): string
     {
         return match (true) {
-            str_starts_with($routeName, 'admin.locations.') && in_array($routeName, ['admin.locations.edit', 'admin.locations.update', 'admin.locations.destroy'], true) => route($routeName, $location),
+            str_starts_with($routeName, 'admin.locations.') && in_array($routeName, ['admin.locations.edit', 'admin.locations.update', 'admin.locations.destroy', 'admin.locations.pin.store', 'admin.locations.pin.destroy'], true) => route($routeName, $location),
             str_starts_with($routeName, 'admin.categories.') && in_array($routeName, ['admin.categories.edit', 'admin.categories.update', 'admin.categories.destroy'], true) => route($routeName, $category),
             in_array($routeName, ['admin.users.edit', 'admin.users.update'], true) => route($routeName, $user),
             $routeName === 'admin.templates.destroy' => route($routeName, BoardTemplate::factory()->create()),
