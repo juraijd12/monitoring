@@ -24,7 +24,7 @@ const page = usePage();
 
 const mainNavItems: NavItem[] = [
     {
-        title: 'Dashboard',
+        title: 'Board',
         href: dashboard(),
         icon: LayoutGrid,
     },

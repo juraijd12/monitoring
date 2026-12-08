@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Models\Location;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Events\Login;
@@ -32,6 +33,9 @@ class AppServiceProvider extends ServiceProvider
         // Administration: locations, users, categories (and later, displays).
         // Checked server-side on every admin route via the "can" middleware.
         Gate::define('manage-system', fn (User $user): bool => $user->is_active && $user->isAdmin());
+
+        // Board entries and announcements for one location.
+        Gate::define('manage-location', fn (User $user, Location $location): bool => $user->canManageLocation($location));
 
         Event::listen(function (Login $event): void {
             if ($event->user instanceof User) {

@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -69,6 +70,28 @@ class User extends Authenticatable
     public function locations(): BelongsToMany
     {
         return $this->belongsToMany(Location::class)->withTimestamps();
+    }
+
+    /**
+     * Locations whose board this user may edit: every active location for
+     * administrators, assigned active locations for editors.
+     *
+     * @return Builder<Location>
+     */
+    public function manageableLocations(): Builder
+    {
+        return Location::query()
+            ->active()
+            ->ordered()
+            ->when(! $this->isAdmin(), fn (Builder $query) => $query
+                ->whereHas('users', fn (Builder $users) => $users->whereKey($this->getKey())));
+    }
+
+    public function canManageLocation(Location $location): bool
+    {
+        return $this->is_active
+            && $location->is_active
+            && ($this->isAdmin() || $this->locations()->whereKey($location->getKey())->exists());
     }
 
     /**

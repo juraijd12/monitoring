@@ -2,9 +2,11 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Models\BoardTemplate;
 use App\Models\Category;
 use App\Models\Location;
 use App\Models\User;
+use App\Support\BoardContent;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -41,6 +43,8 @@ class AdminAccessTest extends TestCase
             'categories edit' => ['GET', 'admin.categories.edit'],
             'categories update' => ['PUT', 'admin.categories.update'],
             'categories destroy' => ['DELETE', 'admin.categories.destroy'],
+            'templates store' => ['POST', 'admin.templates.store'],
+            'templates destroy' => ['DELETE', 'admin.templates.destroy'],
         ];
     }
 
@@ -139,6 +143,7 @@ class AdminAccessTest extends TestCase
             str_starts_with($routeName, 'admin.locations.') && in_array($routeName, ['admin.locations.edit', 'admin.locations.update', 'admin.locations.destroy'], true) => route($routeName, $location),
             str_starts_with($routeName, 'admin.categories.') && in_array($routeName, ['admin.categories.edit', 'admin.categories.update', 'admin.categories.destroy'], true) => route($routeName, $category),
             in_array($routeName, ['admin.users.edit', 'admin.users.update'], true) => route($routeName, $user),
+            $routeName === 'admin.templates.destroy' => route($routeName, BoardTemplate::factory()->create()),
             default => route($routeName),
         };
     }
@@ -151,6 +156,7 @@ class AdminAccessTest extends TestCase
         return match (true) {
             str_starts_with($routeName, 'admin.locations.') => ['name' => 'Hijacked', 'sort_order' => 1, 'is_active' => true],
             str_starts_with($routeName, 'admin.categories.') => ['name' => 'Hijacked', 'color' => '#000000', 'sort_order' => 1, 'is_active' => true],
+            str_starts_with($routeName, 'admin.templates.') => ['name' => 'Hijacked', 'content' => BoardContent::default()],
             str_starts_with($routeName, 'admin.users.') => [
                 'name' => 'Hijacked',
                 'username' => 'hijacked',

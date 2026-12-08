@@ -1,15 +1,20 @@
 <?php
 
+use App\Http\Controllers\Admin\BoardTemplateController;
 use App\Http\Controllers\Admin\CategoryController;
 use App\Http\Controllers\Admin\LocationController;
 use App\Http\Controllers\Admin\UserController;
+use App\Http\Controllers\BoardController;
 use App\Http\Controllers\Display\ProbeController;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/dashboard')->name('home');
 
+// The whiteboard. Permissions are checked per location in each request.
 Route::middleware(['auth'])->group(function () {
-    Route::inertia('dashboard', 'Dashboard')->name('dashboard');
+    Route::get('dashboard', [BoardController::class, 'show'])->name('dashboard');
+    Route::put('boards/{location}', [BoardController::class, 'update'])->name('boards.update');
+    Route::post('boards/{location}/publish', [BoardController::class, 'publish'])->name('boards.publish');
 });
 
 /*
@@ -29,6 +34,7 @@ Route::middleware(['auth', 'can:manage-system'])
         Route::resource('locations', LocationController::class)->except(['show']);
         Route::resource('users', UserController::class)->except(['show', 'destroy']);
         Route::resource('categories', CategoryController::class)->except(['show']);
+        Route::resource('templates', BoardTemplateController::class)->only(['store', 'destroy']);
     });
 
 require __DIR__.'/settings.php';
