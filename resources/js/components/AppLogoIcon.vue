@@ -16,7 +16,7 @@ defineProps<Props>();
     <img
         src="/brand/aiyu-logo.png"
         alt="AIYU Builders"
-        :class="['object-contain', className]"
+        :class="['rounded-md object-contain', className]"
         v-bind="$attrs"
     />
 </template>

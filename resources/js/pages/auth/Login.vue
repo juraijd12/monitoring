@@ -11,7 +11,7 @@ import { store } from '@/routes/login';
 
 defineOptions({
     layout: {
-        title: 'Log in to the Operations Board',
+        title: 'Log in to AIYU Whiteboard',
         description: 'Enter your username or email and your password',
     },
 });
