@@ -16,6 +16,11 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // In production the Cloudflare tunnel (cloudflared) connects from this
+        // machine. Trusting only loopback gives Laravel the real client IP and
+        // the https scheme, while LAN clients cannot spoof forwarded headers.
+        $middleware->trustProxies(at: ['127.0.0.1', '::1']);
+
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
 
         $middleware->web(append: [
