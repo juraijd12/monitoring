@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
+import { confirm } from '@/composables/useConfirm';
 import { Plus } from '@lucide/vue';
 import Heading from '@/components/Heading.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
@@ -24,11 +25,15 @@ defineOptions({
     },
 });
 
-function remove(category: CategoryRow): void {
+async function remove(category: CategoryRow): Promise<void> {
     if (
-        window.confirm(
-            `Delete "${category.name}"? This cannot be undone. To keep its history, deactivate it instead.`,
-        )
+        await confirm({
+            title: `Delete "${category.name}"?`,
+            message:
+                'This cannot be undone. To keep its history, deactivate it instead.',
+            confirmText: 'Delete',
+            danger: true,
+        })
     ) {
         router.delete(destroy(category.id), { preserveScroll: true });
     }

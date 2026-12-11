@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { confirm } from '@/composables/useConfirm';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
@@ -52,19 +53,32 @@ function submit(): void {
     form.submit(props.location ? update(props.location.id) : store());
 }
 
-function newPin(): void {
+async function newPin(): Promise<void> {
     const location = props.location!;
 
     if (
         !location.display_pin ||
-        confirm('TVs using the current PIN will be disconnected. Continue?')
+        (await confirm({
+            title: 'Make a new PIN?',
+            message:
+                'TVs using the current PIN are disconnected until you enter the new one.',
+            confirmText: 'New PIN',
+            danger: true,
+        }))
     ) {
         router.post(storePin(location.id), {}, { preserveScroll: true });
     }
 }
 
-function turnOffTvs(): void {
-    if (confirm('Disconnect all TVs from this location?')) {
+async function turnOffTvs(): Promise<void> {
+    if (
+        await confirm({
+            title: 'Disconnect all TVs?',
+            message: `Every TV showing ${props.location!.name} goes back to the PIN screen.`,
+            confirmText: 'Disconnect',
+            danger: true,
+        })
+    ) {
         router.delete(destroyPin(props.location!.id), { preserveScroll: true });
     }
 }

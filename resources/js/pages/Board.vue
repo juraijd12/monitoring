@@ -13,6 +13,7 @@ import { computed, ref, watch } from 'vue';
 import BoardScreen from '@/components/board/BoardScreen.vue';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
+import { confirm } from '@/composables/useConfirm';
 import { tint } from '@/lib/board';
 import { dashboard } from '@/routes';
 import {
@@ -127,11 +128,17 @@ const status = computed(() => {
 
 const firstError = computed(() => Object.values(form.errors)[0]);
 
-function switchLocation(id: number): void {
+async function switchLocation(id: number): Promise<void> {
     if (
         props.board &&
         !same(form.content, props.board.draft) &&
-        !confirm('Discard your unsaved changes?')
+        !(await confirm({
+            title: 'Discard your unsaved changes?',
+            message: 'Your edits to this board will be lost.',
+            confirmText: 'Discard',
+            cancelText: 'Keep editing',
+            danger: true,
+        }))
     ) {
         return;
     }
@@ -143,21 +150,31 @@ function save(): void {
     form.submit(update(props.location!.id), { preserveScroll: true });
 }
 
-function publishToScreen(): void {
-    if (confirm(`Show this on the ${props.location!.name} screens now?`)) {
+async function publishToScreen(): Promise<void> {
+    if (
+        await confirm({
+            title: `Publish to ${props.location!.name} screens?`,
+            message: 'The TVs will show this within 30 seconds.',
+            confirmText: 'Publish',
+        })
+    ) {
         form.submit(publish(props.location!.id), { preserveScroll: true });
     }
 }
 
-function undoPublish(): void {
+async function undoPublish(): Promise<void> {
     const previous = props.board?.previous;
 
     if (
         previous &&
-        confirm(
-            `Put back the version published ${byline(previous.published_at, previous.published_by)}? ` +
+        (await confirm({
+            title: 'Undo the last publish?',
+            message:
+                `Puts back the version published ${byline(previous.published_at, previous.published_by)}. ` +
                 'It replaces what is on screen and your draft.',
-        )
+            confirmText: 'Undo publish',
+            danger: true,
+        }))
     ) {
         router.post(restore(props.location!.id), {}, { preserveScroll: true });
     }
@@ -165,8 +182,16 @@ function undoPublish(): void {
 
 /* ---------- Templates ---------- */
 
-function useTemplate(template: BoardTemplate): void {
-    if (confirm(`Replace the board with the "${template.name}" template?`)) {
+async function useTemplate(template: BoardTemplate): Promise<void> {
+    if (
+        await confirm({
+            title: `Use the "${template.name}" template?`,
+            message:
+                'It replaces everything on this board. Nothing changes on the TVs until you publish.',
+            confirmText: 'Use template',
+            danger: true,
+        })
+    ) {
         form.content = clone(template.content);
         selected.value = null;
     }
@@ -188,8 +213,16 @@ function saveAsTemplate(): void {
     }
 }
 
-function deleteTemplate(template: BoardTemplate): void {
-    if (template.id && confirm(`Delete the "${template.name}" template?`)) {
+async function deleteTemplate(template: BoardTemplate): Promise<void> {
+    if (
+        template.id &&
+        (await confirm({
+            title: `Delete the "${template.name}" template?`,
+            message: 'Boards already using it are not affected.',
+            confirmText: 'Delete',
+            danger: true,
+        }))
+    ) {
         router.delete(destroyTemplate(template.id), {
             preserveScroll: true,
             preserveState: true,
@@ -221,10 +254,15 @@ function insertRow(at: number): void {
     }
 }
 
-function deleteRow(at: number): void {
+async function deleteRow(at: number): Promise<void> {
     if (
         c.value.rows[at]?.some((cell) => cell !== '') &&
-        !confirm('This row has text. Delete it?')
+        !(await confirm({
+            title: 'Delete this row?',
+            message: 'It has text in it.',
+            confirmText: 'Delete row',
+            danger: true,
+        }))
     ) {
         return;
     }
@@ -244,11 +282,19 @@ function insertColumn(at: number): void {
     }
 }
 
-function deleteColumn(at: number): void {
+async function deleteColumn(at: number): Promise<void> {
     const hasText =
         c.value.columns[at] !== '' || c.value.rows.some((row) => row[at]);
 
-    if (hasText && !confirm('This column has text. Delete it?')) {
+    if (
+        hasText &&
+        !(await confirm({
+            title: 'Delete this column?',
+            message: 'It has text in it.',
+            confirmText: 'Delete column',
+            danger: true,
+        }))
+    ) {
         return;
     }
 
@@ -276,11 +322,15 @@ function swap(): void {
 }
 
 /** Empties every cell and color, keeping the layout, headers and labels. */
-function clearForNewWeek(): void {
+async function clearForNewWeek(): Promise<void> {
     if (
-        confirm(
-            'Empty all cells for a new week? Headers, row labels, title and notice stay.',
-        )
+        await confirm({
+            title: 'Clear for a new week?',
+            message:
+                'Empties every cell and color. Headers, row labels, title and notice stay.',
+            confirmText: 'Clear cells',
+            danger: true,
+        })
     ) {
         c.value.rows = c.value.rows.map((row) =>
             row.map((cell, col) => (col === 0 ? cell : '')),
