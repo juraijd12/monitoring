@@ -9,9 +9,23 @@ export type ConfirmOptions = {
     danger?: boolean;
 };
 
+export type AskOptions = Omit<ConfirmOptions, 'danger'> & {
+    label: string;
+    placeholder?: string;
+    value?: string;
+    maxlength?: number;
+};
+
 type State = Required<Omit<ConfirmOptions, 'message'>> & {
     message: string;
     open: boolean;
+    /** Set when the dialog asks for text (ask()); null for a plain confirm. */
+    input: {
+        label: string;
+        placeholder: string;
+        value: string;
+        maxlength: number;
+    } | null;
     resolve: ((value: boolean) => void) | null;
 };
 
@@ -23,6 +37,7 @@ export const confirmState = reactive<State>({
     confirmText: 'Confirm',
     cancelText: 'Cancel',
     danger: false,
+    input: null,
     resolve: null,
 });
 
@@ -32,8 +47,10 @@ export function settleConfirm(value: boolean): void {
     confirmState.open = false;
 }
 
-/** App-styled replacement for window.confirm(); resolves true when confirmed. */
-export function confirm(options: ConfirmOptions): Promise<boolean> {
+function open(
+    options: ConfirmOptions,
+    input: State['input'] = null,
+): Promise<boolean> {
     settleConfirm(false);
 
     return new Promise((resolve) => {
@@ -43,8 +60,34 @@ export function confirm(options: ConfirmOptions): Promise<boolean> {
             cancelText: 'Cancel',
             danger: false,
             ...options,
+            input,
             open: true,
             resolve,
         });
     });
+}
+
+/** App-styled replacement for window.confirm(); resolves true when confirmed. */
+export function confirm(options: ConfirmOptions): Promise<boolean> {
+    return open(options);
+}
+
+/** App-styled replacement for window.prompt(); resolves the trimmed text, or null if cancelled or empty. */
+export async function ask(options: AskOptions): Promise<string | null> {
+    const {
+        label,
+        placeholder = '',
+        value = '',
+        maxlength = 255,
+        ...rest
+    } = options;
+    const confirmed = await open(rest, {
+        label,
+        placeholder,
+        value,
+        maxlength,
+    });
+    const text = confirmState.input?.value.trim() ?? '';
+
+    return confirmed && text !== '' ? text : null;
 }

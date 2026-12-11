@@ -13,7 +13,8 @@ import { computed, ref, watch } from 'vue';
 import BoardScreen from '@/components/board/BoardScreen.vue';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
-import { confirm } from '@/composables/useConfirm';
+import { toast } from 'vue-sonner';
+import { ask, confirm } from '@/composables/useConfirm';
 import { tint } from '@/lib/board';
 import { dashboard } from '@/routes';
 import {
@@ -197,8 +198,16 @@ async function useTemplate(template: BoardTemplate): Promise<void> {
     }
 }
 
-function saveAsTemplate(): void {
-    const name = prompt('Template name')?.trim();
+async function saveAsTemplate(): Promise<void> {
+    const name = await ask({
+        title: 'Save as template',
+        message:
+            'Saves this board layout so anyone can start from it later. It does not change the TVs.',
+        label: 'Template name',
+        placeholder: 'e.g. Warehouse weekly trucks',
+        maxlength: 100,
+        confirmText: 'Save template',
+    });
 
     if (name) {
         router.post(
@@ -207,7 +216,10 @@ function saveAsTemplate(): void {
             {
                 preserveScroll: true,
                 preserveState: true,
-                onError: (errors) => alert(Object.values(errors)[0]),
+                onError: (errors) =>
+                    toast.error(
+                        Object.values(errors)[0] ?? 'Template not saved.',
+                    ),
             },
         );
     }
